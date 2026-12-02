@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fmt;
 use uuid::Uuid;
@@ -25,23 +26,8 @@ pub struct TaskRow {
 pub struct PreviewStats {
     pub total_records_count: usize,
     pub bad_lines: Vec<(usize, String)>,
-    pub tasks: Vec<TaskRow>,
-    pub count_by_kind: BTreeMap<String, u32>,
-}
-
-impl PreviewStats {
-    pub fn new_stats(contents: &str) -> PreviewStats {
-        let (tasks, bad_lines) = parse_tasks(contents);
-
-        let count_by_kind = count_by_kind(&tasks);
-
-        PreviewStats {
-            total_records_count: tasks.len() + bad_lines.len(),
-            bad_lines,
-            tasks,
-            count_by_kind,
-        }
-    }
+    pub correct_tasks_count: usize,
+    pub count_by_kind: HashMap<String, u32>,
 }
 
 impl fmt::Display for PreviewStats {
@@ -50,7 +36,7 @@ impl fmt::Display for PreviewStats {
             writeln!(f, "Line {}: {}", bad_line.0 + 1, bad_line.1)?;
         }
         writeln!(f, "Total tasks count: {}", self.total_records_count)?;
-        writeln!(f, "Correct tasks count: {}", self.tasks.len())?;
+        writeln!(f, "Correct tasks count: {}", self.correct_tasks_count)?;
         writeln!(f, "Invalid tasks count: {}", self.bad_lines.len())?;
         for (kind, score) in &self.count_by_kind {
             writeln!(f, "{}: {}", kind, score)?;
@@ -106,12 +92,22 @@ pub fn parse_tasks(text: &str) -> (Vec<TaskRow>, Vec<(usize, String)>) {
     (tasks.into_iter().collect(), bad_lines)
 }
 
-pub fn count_by_kind(tasks: &[TaskRow]) -> BTreeMap<String, u32> {
+pub fn count_by_kind(tasks: &[TaskRow]) -> HashMap<String, u32> {
     let mut counts = BTreeMap::new();
     for task in tasks {
         *counts.entry(task.kind.clone()).or_insert(0) += 1;
     }
-    counts
+    counts.into_iter().collect()
+}
+
+pub fn aggregate_stats(tasks: &[TaskRow], bad_lines: Vec<(usize, String)>) -> PreviewStats {
+    let count_by_kind = count_by_kind(tasks);
+    PreviewStats {
+        total_records_count: tasks.len() + bad_lines.len(),
+        bad_lines,
+        correct_tasks_count: tasks.len(),
+        count_by_kind,
+    }
 }
 
 #[cfg(test)]
@@ -192,23 +188,35 @@ mod tests {
     #[test]
     fn preview_stats_normal_path() {
         let contents = "email_send,5,3\nreport_generation,8,2";
-        let preview = PreviewStats::new_stats(contents);
+        let (tasks, bad_lines) = parse_tasks(contents);
+        let preview: PreviewStats = aggregate_stats(&tasks, bad_lines);
         assert!(preview.bad_lines.is_empty());
-        assert!(preview.tasks.len() == 2);
+        assert!(preview.correct_tasks_count == 2);
     }
 
     #[test]
     fn preview_stats_has_errors() {
         let contents = ",5,3\nreport_generation,8,2\ndata_export,5,2\nvideo_transcode,10,4,NaN";
-        let preview = PreviewStats::new_stats(contents);
+        let (tasks, bad_lines) = parse_tasks(contents);
+        let preview: PreviewStats = aggregate_stats(&tasks, bad_lines);
         assert!(preview.bad_lines.len() == 2);
 
         let contents = "notification_push,9,5\nreport_generation,2026,2\ndata_export,5,2025\ncleanup_expired,,1";
-        let preview = PreviewStats::new_stats(contents);
+        let (tasks, bad_lines) = parse_tasks(contents);
+        let preview: PreviewStats = aggregate_stats(&tasks, bad_lines);
         assert!(preview.bad_lines.len() == 3);
 
         let contents = "notification_push,9,5\nnotification_push,2,2\nnotification_push,9,5";
-        let preview = PreviewStats::new_stats(contents);
+        let (tasks, bad_lines) = parse_tasks(contents);
+        let preview: PreviewStats = aggregate_stats(&tasks, bad_lines);
         assert!(preview.bad_lines.len() == 1);
+    }
+
+    #[test]
+    fn tasks_use_after_aggregate() {
+        let contents = ",5,3\nreport_generation,8,2\ndata_export,5,2\nvideo_transcode,10,4,NaN";
+        let (tasks, bad_lines) = parse_tasks(contents);
+        _ = aggregate_stats(&tasks, bad_lines);
+        assert!(tasks.len() == 2);
     }
 }
