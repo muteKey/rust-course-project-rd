@@ -1,4 +1,6 @@
 use rust_course_project_rd::PreviewStats;
+use rust_course_project_rd::aggregate_stats;
+use rust_course_project_rd::parse_tasks;
 use std::env;
 use std::fs;
 
@@ -9,7 +11,8 @@ fn main() {
             let path = &args[2..].concat();
 
             if let Ok(contents) = fs::read_to_string(path) {
-                let preview: PreviewStats = PreviewStats::new_stats(&contents);
+                let (tasks, bad_lines) = parse_tasks(&contents);
+                let preview: PreviewStats = aggregate_stats(&tasks, bad_lines);
                 println!("{}", preview);
             } else {
                 eprintln!("Failed to open file");
