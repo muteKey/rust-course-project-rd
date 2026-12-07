@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::fmt;
 use uuid::Uuid;
+
+pub mod query;
 
 pub struct Job {
     pub id: Uuid,
@@ -72,7 +73,7 @@ pub fn parse_line(line: &str) -> Result<TaskRow, String> {
 }
 
 pub fn parse_tasks(text: &str) -> (Vec<TaskRow>, Vec<(usize, String)>) {
-    let mut tasks = HashSet::new();
+    let mut tasks = Vec::new();
     let mut bad_lines = Vec::new();
 
     for (index, line) in text.lines().enumerate() {
@@ -81,15 +82,11 @@ pub fn parse_tasks(text: &str) -> (Vec<TaskRow>, Vec<(usize, String)>) {
         }
 
         match parse_line(line) {
-            Ok(task) => {
-                if !tasks.insert(task) {
-                    bad_lines.push((index, "Duplicate value".to_string()));
-                }
-            }
+            Ok(task) => tasks.push(task),
             Err(reason) => bad_lines.push((index, reason)),
         }
     }
-    (tasks.into_iter().collect(), bad_lines)
+    (tasks, bad_lines)
 }
 
 pub fn count_by_kind(tasks: &[TaskRow]) -> HashMap<String, u32> {
@@ -205,11 +202,6 @@ mod tests {
         let (tasks, bad_lines) = parse_tasks(contents);
         let preview: PreviewStats = aggregate_stats(&tasks, bad_lines);
         assert!(preview.bad_lines.len() == 3);
-
-        let contents = "notification_push,9,5\nnotification_push,2,2\nnotification_push,9,5";
-        let (tasks, bad_lines) = parse_tasks(contents);
-        let preview: PreviewStats = aggregate_stats(&tasks, bad_lines);
-        assert!(preview.bad_lines.len() == 1);
     }
 
     #[test]
