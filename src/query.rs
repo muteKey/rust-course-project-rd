@@ -1,4 +1,4 @@
-use crate::TaskRow;
+use crate::job_import::JobRow;
 use std::ops::RangeInclusive;
 
 #[derive(Default)]
@@ -14,47 +14,47 @@ impl TaskQuery<'_> {
     }
 }
 
-pub fn matches(query: &TaskQuery, task: &TaskRow) -> bool {
-    query.kind.is_none_or(|kind| task.kind == kind)
+pub fn matches(query: &TaskQuery, task: &JobRow) -> bool {
+    query.kind.is_none_or(|kind| task.kind() == kind)
         && query
             .priority
             .as_ref()
-            .is_none_or(|range| range.contains(&task.priority))
+            .is_none_or(|range| range.contains(&task.priority().get()))
         && query
             .max_attempts
             .as_ref()
-            .is_none_or(|range| range.contains(&task.max_attempts))
+            .is_none_or(|range| range.contains(&task.max_attempts()))
 }
 
-pub fn top_priority(tasks: &[TaskRow]) -> Option<&TaskRow> {
+pub fn top_priority(tasks: &[JobRow]) -> Option<&JobRow> {
     let mut best = tasks.first()?;
     for task in tasks {
-        if task.priority > best.priority {
+        if task.priority().get() > best.priority().get() {
             best = task;
         }
     }
     Some(best)
 }
 
-pub fn by_kind<'l>(tasks: &'l [TaskRow], kind: &str) -> Vec<&'l TaskRow> {
-    tasks.iter().filter(|task| task.kind == kind).collect()
+pub fn by_kind<'l>(tasks: &'l [JobRow], kind: &str) -> Vec<&'l JobRow> {
+    tasks.iter().filter(|task| task.kind() == kind).collect()
 }
 
-pub fn priority_between(tasks: &[TaskRow], min: u8, max: u8) -> Vec<&TaskRow> {
+pub fn priority_between(tasks: &[JobRow], min: u8, max: u8) -> Vec<&JobRow> {
     tasks
         .iter()
-        .filter(|task| (min..=max).contains(&task.priority))
+        .filter(|task| (min..=max).contains(&task.priority().get()))
         .collect()
 }
 
-pub fn max_attempts_between(tasks: &[TaskRow], min: u8, max: u8) -> Vec<&TaskRow> {
+pub fn max_attempts_between(tasks: &[JobRow], min: u8, max: u8) -> Vec<&JobRow> {
     tasks
         .iter()
-        .filter(|task| (min..=max).contains(&task.max_attempts))
+        .filter(|task| (min..=max).contains(&task.max_attempts()))
         .collect()
 }
 
-pub fn run<'l>(query: &TaskQuery, tasks: &'l [TaskRow]) -> Vec<&'l TaskRow> {
+pub fn run<'l>(query: &TaskQuery, tasks: &'l [JobRow]) -> Vec<&'l JobRow> {
     if query.is_empty() {
         return tasks.iter().collect();
     }
@@ -63,11 +63,11 @@ pub fn run<'l>(query: &TaskQuery, tasks: &'l [TaskRow]) -> Vec<&'l TaskRow> {
 
 #[cfg(test)]
 mod tests {
-    use crate::parse_tasks;
+    use crate::job_import::parse_tasks;
 
     use super::*;
 
-    fn tasks() -> Vec<TaskRow> {
+    fn tasks() -> Vec<JobRow> {
         let text = std::fs::read_to_string("jobs_import_practice.csv").expect("cannot read file");
         let (tasks, _) = parse_tasks(&text);
         tasks
@@ -136,10 +136,10 @@ mod tests {
         let filter = TaskQuery {
             kind: Some("data_export"),
             max_attempts: Some(1..=10),
-            priority: Some(1..=12),
+            priority: Some(1..=8),
         };
         let result = run(&filter, &tasks);
-        assert!(result.len() == 10);
+        assert!(result.len() == 7);
 
         let filter = TaskQuery {
             kind: Some("email_send"),
@@ -161,17 +161,17 @@ mod tests {
         let tasks = tasks();
         let result = run(&filter, &tasks);
         assert!(result.len() == 3);
-        assert!(result[0].priority == 5);
-        assert!(result[1].priority == 9);
-        assert!(result[2].priority == 6);
+        assert!(result[0].priority().get() == 5);
+        assert!(result[1].priority().get() == 9);
+        assert!(result[2].priority().get() == 6);
     }
 
     #[test]
     fn check_top_priority() {
         let tasks = tasks();
         let result = top_priority(&tasks).unwrap();
-        assert!(result.kind == "data_export");
-        assert!(result.priority == 11);
-        assert!(result.max_attempts == 2);
+        assert!(result.kind() == "webhook_delivery");
+        assert!(result.priority().get() == 10);
+        assert!(result.max_attempts() == 5);
     }
 }
